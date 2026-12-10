@@ -1,0 +1,6 @@
+member_id,first_name,last_name,date_of_birth,gender,address_line,city,state,zip,plan_code,modified_at
+M001,priya,nair,1985-03-12,F,12 Park Ave,New York,NY,10016,GOLD,2026-01-02T08:00:00
+M002,arjun,mehta,1972-07-30,M,4 Elm St,Brooklyn,NY,11201,SILVER,2026-01-03T08:00:00
+M003,sara,lee,1990-11-05,F,88 Ocean Dr,Los Angeles,CA,90001,GOLD,2026-01-04T08:00:00
+M004,david,kim,1965-01-22,M,7 Ranch Rd,Austin,TX,73301,BRONZE,2026-01-05T08:00:00
+M005,meera,iyer,2001-09-14,F,21 Lake St,Dallas,TX,75201,SILVER,2026-01-06T08:00:00

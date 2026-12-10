@@ -1,0 +1,16 @@
+{
+  "name": "ls_sql_source",
+  "properties": {
+    "description": "Member system of record (Azure SQL). Managed identity, no passwords.",
+    "type": "AzureSqlDatabase",
+    "version": "2.0",
+    "annotations": [],
+    "typeProperties": {
+      "server": "sql-claimsight-dev-2026.database.windows.net",
+      "database": "sqldb-claimsight-source",
+      "encrypt": "mandatory",
+      "trustServerCertificate": false,
+      "authenticationType": "SystemAssignedManagedIdentity"
+    }
+  }
+}

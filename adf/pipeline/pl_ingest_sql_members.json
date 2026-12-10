@@ -1,0 +1,80 @@
+{
+  "name": "pl_ingest_sql_members",
+  "properties": {
+    "description": "Incremental load of changed members from Azure SQL using a high-watermark on modified_at.",
+    "folder": { "name": "ingestion" },
+    "parameters": { "runDate": { "type": "string" } },
+    "annotations": [],
+    "activities": [
+      {
+        "name": "Get watermark",
+        "type": "Lookup",
+        "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 60 },
+        "typeProperties": {
+          "source": { "type": "AzureSqlSource", "sqlReaderQuery": "SELECT last_value FROM etl.watermark WHERE table_name = 'dbo.members'" },
+          "dataset": { "referenceName": "ds_sql_query", "type": "DatasetReference" },
+          "firstRowOnly": true
+        }
+      },
+      {
+        "name": "Get new watermark",
+        "type": "Lookup",
+        "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 60 },
+        "typeProperties": {
+          "source": { "type": "AzureSqlSource", "sqlReaderQuery": "SELECT CONVERT(varchar(30), MAX(modified_at), 126) AS new_value FROM dbo.members" },
+          "dataset": { "referenceName": "ds_sql_query", "type": "DatasetReference" },
+          "firstRowOnly": true
+        }
+      },
+      {
+        "name": "Copy changed members",
+        "type": "Copy",
+        "dependsOn": [
+          { "activity": "Get watermark", "dependencyConditions": ["Succeeded"] },
+          { "activity": "Get new watermark", "dependencyConditions": ["Succeeded"] }
+        ],
+        "policy": { "timeout": "0.02:00:00", "retry": 2, "retryIntervalInSeconds": 60 },
+        "typeProperties": {
+          "source": {
+            "type": "AzureSqlSource",
+            "sqlReaderQuery": {
+              "value": "@concat('SELECT member_id, first_name, last_name, date_of_birth, gender, address_line, city, state, zip, plan_code, modified_at FROM dbo.members WHERE modified_at > CAST(''', activity('Get watermark').output.firstRow.last_value, ''' AS datetime2) AND modified_at <= CAST(''', coalesce(activity('Get new watermark').output.firstRow.new_value, activity('Get watermark').output.firstRow.last_value), ''' AS datetime2)')",
+              "type": "Expression"
+            },
+            "queryTimeout": "02:00:00",
+            "partitionOption": "None"
+          },
+          "sink": {
+            "type": "ParquetSink",
+            "storeSettings": { "type": "AzureBlobFSWriteSettings" },
+            "formatSettings": { "type": "ParquetWriteSettings" }
+          },
+          "enableStaging": false
+        },
+        "inputs": [{ "referenceName": "ds_sql_query", "type": "DatasetReference" }],
+        "outputs": [{
+          "referenceName": "ds_adls_parquet", "type": "DatasetReference",
+          "parameters": {
+            "container": "landing",
+            "folder": { "value": "@concat('members/', pipeline().parameters.runDate)", "type": "Expression" },
+            "fileName": "members.parquet"
+          }
+        }]
+      },
+      {
+        "name": "Save watermark",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [{ "activity": "Copy changed members", "dependencyConditions": ["Succeeded"] }],
+        "policy": { "timeout": "0.00:10:00", "retry": 2, "retryIntervalInSeconds": 30 },
+        "linkedServiceName": { "referenceName": "ls_sql_source", "type": "LinkedServiceReference" },
+        "typeProperties": {
+          "storedProcedureName": "[etl].[usp_update_watermark]",
+          "storedProcedureParameters": {
+            "table_name": { "value": "dbo.members", "type": "String" },
+            "new_value": { "value": { "value": "@activity('Get new watermark').output.firstRow.new_value", "type": "Expression" }, "type": "String" }
+          }
+        }
+      }
+    ]
+  }
+}

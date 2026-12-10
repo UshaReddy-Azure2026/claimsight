@@ -1,0 +1,8 @@
+{
+  "name": "adf-claimsight-dev-2026",
+  "location": "eastus",
+  "identity": {
+    "type": "SystemAssigned"
+  },
+  "properties": {}
+}

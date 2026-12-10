@@ -1,0 +1,23 @@
+{
+  "name": "ds_adls_parquet",
+  "properties": {
+    "linkedServiceName": { "referenceName": "ls_adls", "type": "LinkedServiceReference" },
+    "parameters": {
+      "container": { "type": "string" },
+      "folder": { "type": "string" },
+      "fileName": { "type": "string" }
+    },
+    "annotations": [],
+    "type": "Parquet",
+    "typeProperties": {
+      "location": {
+        "type": "AzureBlobFSLocation",
+        "fileName": { "value": "@dataset().fileName", "type": "Expression" },
+        "folderPath": { "value": "@dataset().folder", "type": "Expression" },
+        "fileSystem": { "value": "@dataset().container", "type": "Expression" }
+      },
+      "compressionCodec": "snappy"
+    },
+    "schema": []
+  }
+}

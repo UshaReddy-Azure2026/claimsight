@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claimsight"
+version = "0.1.0"
+description = "ClaimSight healthcare claims pipeline (Databricks jobs)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+# pyspark 3.5 matches Databricks Runtime 15.4 LTS used by the jobs
+dev = ["pyspark==3.5.3", "pytest>=8", "ruff>=0.6", "build>=1.2"]
+
+# Entry points used by python_wheel_task in resources/*.yml
+[project.scripts]
+bronze = "claimsight.jobs:run_bronze"
+silver = "claimsight.jobs:run_silver"
+gold = "claimsight.jobs:run_gold"
+data_quality = "claimsight.jobs:run_data_quality"
+seed_test_data = "claimsight.jobs:run_seed_test_data"
+integration_check = "claimsight.jobs:run_integration_check"
+smoke_check = "claimsight.jobs:run_smoke_check"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+claimsight = ["fixtures/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"

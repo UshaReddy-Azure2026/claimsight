@@ -1,0 +1,214 @@
+{
+  "name": "pl_transform_databricks",
+  "properties": {
+    "description": "Runs the Databricks job (bronze -> silver -> gold -> data quality) for a run date and waits for it. Finds the job by name, so job IDs never need to be configured per environment.",
+    "folder": {
+      "name": "processing"
+    },
+    "parameters": {
+      "runDate": {
+        "type": "string"
+      },
+      "databricksWorkspaceUrl": {
+        "type": "string",
+        "defaultValue": "https://adb-0000000000000000.0.azuredatabricks.net"
+      },
+      "databricksJobName": {
+        "type": "string",
+        "defaultValue": "claimsight_daily"
+      }
+    },
+    "variables": {
+      "lifeCycle": {
+        "type": "String",
+        "defaultValue": "PENDING"
+      },
+      "resultState": {
+        "type": "String",
+        "defaultValue": ""
+      }
+    },
+    "annotations": [],
+    "activities": [
+      {
+        "name": "Find job",
+        "type": "WebActivity",
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30
+        },
+        "typeProperties": {
+          "method": "GET",
+          "url": {
+            "value": "@concat(pipeline().parameters.databricksWorkspaceUrl, '/api/2.1/jobs/list?name=', pipeline().parameters.databricksJobName)",
+            "type": "Expression"
+          },
+          "authentication": {
+            "type": "MSI",
+            "resource": "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d"
+          }
+        }
+      },
+      {
+        "name": "Start job",
+        "type": "WebActivity",
+        "dependsOn": [
+          {
+            "activity": "Find job",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0
+        },
+        "typeProperties": {
+          "method": "POST",
+          "url": {
+            "value": "@concat(pipeline().parameters.databricksWorkspaceUrl, '/api/2.1/jobs/run-now')",
+            "type": "Expression"
+          },
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "value": "@concat('{\"job_id\": ', string(activity('Find job').output.jobs[0].job_id), ', \"job_parameters\": {\"run_date\": \"', pipeline().parameters.runDate, '\"}}')",
+            "type": "Expression"
+          },
+          "authentication": {
+            "type": "MSI",
+            "resource": "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d"
+          }
+        }
+      },
+      {
+        "name": "Wait for job",
+        "type": "Until",
+        "dependsOn": [
+          {
+            "activity": "Start job",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@not(contains(createArray('PENDING', 'QUEUED', 'RUNNING', 'BLOCKED', 'TERMINATING', 'WAITING_FOR_RETRY'), variables('lifeCycle')))",
+            "type": "Expression"
+          },
+          "timeout": "0.03:00:00",
+          "activities": [
+            {
+              "name": "Pause",
+              "type": "Wait",
+              "typeProperties": {
+                "waitTimeInSeconds": 60
+              }
+            },
+            {
+              "name": "Get run status",
+              "type": "WebActivity",
+              "dependsOn": [
+                {
+                  "activity": "Pause",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.00:05:00",
+                "retry": 3,
+                "retryIntervalInSeconds": 30
+              },
+              "typeProperties": {
+                "method": "GET",
+                "url": {
+                  "value": "@concat(pipeline().parameters.databricksWorkspaceUrl, '/api/2.1/jobs/runs/get?run_id=', string(activity('Start job').output.run_id))",
+                  "type": "Expression"
+                },
+                "authentication": {
+                  "type": "MSI",
+                  "resource": "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d"
+                }
+              }
+            },
+            {
+              "name": "Save life cycle",
+              "type": "SetVariable",
+              "dependsOn": [
+                {
+                  "activity": "Get run status",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "typeProperties": {
+                "variableName": "lifeCycle",
+                "value": {
+                  "value": "@activity('Get run status').output.state.life_cycle_state",
+                  "type": "Expression"
+                }
+              }
+            },
+            {
+              "name": "Save result",
+              "type": "SetVariable",
+              "dependsOn": [
+                {
+                  "activity": "Get run status",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "typeProperties": {
+                "variableName": "resultState",
+                "value": {
+                  "value": "@coalesce(activity('Get run status').output.state?.result_state, '')",
+                  "type": "Expression"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Job succeeded",
+        "type": "IfCondition",
+        "dependsOn": [
+          {
+            "activity": "Wait for job",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "expression": {
+            "value": "@equals(variables('resultState'), 'SUCCESS')",
+            "type": "Expression"
+          },
+          "ifFalseActivities": [
+            {
+              "name": "Fail pipeline",
+              "type": "Fail",
+              "typeProperties": {
+                "message": {
+                  "value": "@concat('Databricks job ended with ', variables('lifeCycle'), '/', variables('resultState'), '. Run page: ', activity('Get run status').output.run_page_url)",
+                  "type": "Expression"
+                },
+                "errorCode": "DATABRICKS_JOB_FAILED"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

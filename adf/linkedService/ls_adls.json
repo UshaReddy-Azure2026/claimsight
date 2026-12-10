@@ -1,0 +1,9 @@
+{
+  "name": "ls_adls",
+  "properties": {
+    "description": "Environment data lake. Authenticates with the factory's managed identity.",
+    "type": "AzureBlobFS",
+    "annotations": [],
+    "typeProperties": { "url": "https://stclaimsightdev2026.dfs.core.windows.net/" }
+  }
+}

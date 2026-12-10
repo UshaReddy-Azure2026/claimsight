@@ -1,0 +1,65 @@
+{
+  "name": "pl_ingest_npi_providers",
+  "properties": {
+    "description": "Pulls provider details from the public NPI Registry API, one call per state/specialty pair.",
+    "folder": { "name": "ingestion" },
+    "parameters": {
+      "runDate": { "type": "string" },
+      "queries": {
+        "type": "array",
+        "defaultValue": [
+          { "state": "NY", "specialty": "Family Medicine" },
+          { "state": "CA", "specialty": "Cardiology" },
+          { "state": "TX", "specialty": "Orthopaedic Surgery" }
+        ]
+      }
+    },
+    "annotations": [],
+    "activities": [
+      {
+        "name": "For each query",
+        "type": "ForEach",
+        "typeProperties": {
+          "items": { "value": "@pipeline().parameters.queries", "type": "Expression" },
+          "isSequential": false,
+          "batchCount": 3,
+          "activities": [
+            {
+              "name": "Call NPI API",
+              "type": "Copy",
+              "policy": { "timeout": "0.00:30:00", "retry": 3, "retryIntervalInSeconds": 120 },
+              "typeProperties": {
+                "source": {
+                  "type": "RestSource",
+                  "httpRequestTimeout": "00:01:40",
+                  "requestInterval": "00.00:00:00.010",
+                  "requestMethod": "GET"
+                },
+                "sink": {
+                  "type": "JsonSink",
+                  "storeSettings": { "type": "AzureBlobFSWriteSettings" },
+                  "formatSettings": { "type": "JsonWriteSettings" }
+                },
+                "enableStaging": false
+              },
+              "inputs": [{
+                "referenceName": "ds_rest_npi", "type": "DatasetReference",
+                "parameters": {
+                  "relativeUrl": { "value": "@concat('?version=2.1&limit=200&state=', item().state, '&taxonomy_description=', uriComponent(item().specialty))", "type": "Expression" }
+                }
+              }],
+              "outputs": [{
+                "referenceName": "ds_adls_json", "type": "DatasetReference",
+                "parameters": {
+                  "container": "landing",
+                  "folder": { "value": "@concat('providers/', pipeline().parameters.runDate)", "type": "Expression" },
+                  "fileName": { "value": "@concat('providers_', item().state, '_', replace(item().specialty, ' ', '_'), '.json')", "type": "Expression" }
+                }
+              }]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+# Read-only health check run after every deployment (dev and prod).
+resources:
+  jobs:
+    claimsight_smoke:
+      name: claimsight_smoke
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: smoke
+          environment_key: default
+          python_wheel_task:
+            package_name: claimsight
+            entry_point: smoke_check
+            parameters:
+              - --catalog=${var.catalog}
+              - --landing=abfss://landing@${var.storage_account}.dfs.core.windows.net
+      environments:
+        - environment_key: default
+          spec:
+            client: "1"
+            dependencies:
+              - ../dist/*.whl

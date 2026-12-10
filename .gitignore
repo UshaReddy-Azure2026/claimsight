@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+reports/
+out/
+.databricks/
+adf/node_modules/
+adf/package-lock.json
+adf/ArmTemplate/

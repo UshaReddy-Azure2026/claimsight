@@ -1,0 +1,40 @@
+{
+  "result_count": 3,
+  "results": [
+    {
+      "number": 1234567890,
+      "enumeration_type": "NPI-1",
+      "basic": { "first_name": "ANITA", "last_name": "SHARMA", "status": "A" },
+      "taxonomies": [
+        { "code": "207Q00000X", "desc": "Family Medicine", "primary": true, "state": "NY" }
+      ],
+      "addresses": [
+        { "address_purpose": "MAILING", "city": "ALBANY", "state": "NY", "postal_code": "122070000" },
+        { "address_purpose": "LOCATION", "city": "NEW YORK", "state": "NY", "postal_code": "100160000" }
+      ]
+    },
+    {
+      "number": 1987654321,
+      "enumeration_type": "NPI-1",
+      "basic": { "first_name": "RAVI", "last_name": "KUMAR", "status": "A" },
+      "taxonomies": [
+        { "code": "207RI0011X", "desc": "Internal Medicine", "primary": false, "state": "CA" },
+        { "code": "207RP1001X", "desc": "Pulmonary Disease", "primary": true, "state": "CA" }
+      ],
+      "addresses": [
+        { "address_purpose": "LOCATION", "city": "LOS ANGELES", "state": "CA", "postal_code": "90001" }
+      ]
+    },
+    {
+      "number": 1122334455,
+      "enumeration_type": "NPI-2",
+      "basic": { "organization_name": "SUNRISE ORTHO CLINIC", "status": "A" },
+      "taxonomies": [
+        { "code": "207X00000X", "desc": "Orthopaedic Surgery", "primary": true, "state": "TX" }
+      ],
+      "addresses": [
+        { "address_purpose": "LOCATION", "city": "AUSTIN", "state": "TX", "postal_code": "73301" }
+      ]
+    }
+  ]
+}

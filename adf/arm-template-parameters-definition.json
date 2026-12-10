@@ -1,0 +1,22 @@
+{
+  "Microsoft.DataFactory/factories/pipelines": {
+    "properties": {
+      "parameters": {
+        "databricksWorkspaceUrl": {
+          "defaultValue": "="
+        }
+      }
+    }
+  },
+  "Microsoft.DataFactory/factories/linkedServices": {
+    "*": {
+      "properties": {
+        "typeProperties": {
+          "url": "=",
+          "server": "=",
+          "database": "="
+        }
+      }
+    }
+  }
+}

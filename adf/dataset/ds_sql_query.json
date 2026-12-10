@@ -1,0 +1,11 @@
+{
+  "name": "ds_sql_query",
+  "properties": {
+    "description": "Query-only dataset; the SQL comes from each activity.",
+    "linkedServiceName": { "referenceName": "ls_sql_source", "type": "LinkedServiceReference" },
+    "annotations": [],
+    "type": "AzureSqlTable",
+    "schema": [],
+    "typeProperties": {}
+  }
+}

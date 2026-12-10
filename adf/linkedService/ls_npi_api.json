@@ -1,0 +1,13 @@
+{
+  "name": "ls_npi_api",
+  "properties": {
+    "description": "Public CMS NPI Registry API (provider directory). No key needed.",
+    "type": "RestService",
+    "annotations": [],
+    "typeProperties": {
+      "url": "https://npiregistry.cms.hhs.gov/api/",
+      "enableServerCertificateValidation": true,
+      "authenticationType": "Anonymous"
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "name": "pl_master_daily",
+  "properties": {
+    "description": "Daily end-to-end run: ingest all three sources in parallel, then process in Databricks.",
+    "parameters": { "runDate": { "type": "string", "defaultValue": "" } },
+    "variables": { "effectiveDate": { "type": "String" } },
+    "annotations": [],
+    "activities": [
+      {
+        "name": "Resolve run date",
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "effectiveDate",
+          "value": { "value": "@if(empty(pipeline().parameters.runDate), formatDateTime(utcNow(), 'yyyy-MM-dd'), pipeline().parameters.runDate)", "type": "Expression" }
+        }
+      },
+      {
+        "name": "Ingest vendor claims",
+        "type": "ExecutePipeline",
+        "dependsOn": [{ "activity": "Resolve run date", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "pipeline": { "referenceName": "pl_ingest_vendor_claims", "type": "PipelineReference" },
+          "waitOnCompletion": true,
+          "parameters": { "runDate": { "value": "@variables('effectiveDate')", "type": "Expression" } }
+        }
+      },
+      {
+        "name": "Ingest SQL members",
+        "type": "ExecutePipeline",
+        "dependsOn": [{ "activity": "Resolve run date", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "pipeline": { "referenceName": "pl_ingest_sql_members", "type": "PipelineReference" },
+          "waitOnCompletion": true,
+          "parameters": { "runDate": { "value": "@variables('effectiveDate')", "type": "Expression" } }
+        }
+      },
+      {
+        "name": "Ingest NPI providers",
+        "type": "ExecutePipeline",
+        "dependsOn": [{ "activity": "Resolve run date", "dependencyConditions": ["Succeeded"] }],
+        "typeProperties": {
+          "pipeline": { "referenceName": "pl_ingest_npi_providers", "type": "PipelineReference" },
+          "waitOnCompletion": true,
+          "parameters": { "runDate": { "value": "@variables('effectiveDate')", "type": "Expression" } }
+        }
+      },
+      {
+        "name": "Transform in Databricks",
+        "type": "ExecutePipeline",
+        "dependsOn": [
+          { "activity": "Ingest vendor claims", "dependencyConditions": ["Succeeded"] },
+          { "activity": "Ingest SQL members", "dependencyConditions": ["Succeeded"] },
+          { "activity": "Ingest NPI providers", "dependencyConditions": ["Succeeded"] }
+        ],
+        "typeProperties": {
+          "pipeline": { "referenceName": "pl_transform_databricks", "type": "PipelineReference" },
+          "waitOnCompletion": true,
+          "parameters": { "runDate": { "value": "@variables('effectiveDate')", "type": "Expression" } }
+        }
+      }
+    ]
+  }
+}

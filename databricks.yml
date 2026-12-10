@@ -1,0 +1,148 @@
+# Databricks Asset Bundle: deploys the ClaimSight jobs to each environment.
+#   databricks bundle deploy -t dev|test|prod
+# DATABRICKS_HOST comes from the GitHub environment (or your CLI profile for "personal").
+bundle:
+  name: claimsight
+
+include:
+  - resources/*.yml
+
+artifacts:
+  default:
+    type: whl
+    build: python -m build --wheel
+    path: .
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for this environment
+  storage_account:
+    description: ADLS Gen2 account that holds the landing container
+  max_reject_ratio:
+    description: Data-quality gate - share of rejected claims that fails the run
+    default: "0.05"
+  node_type:
+    default: Standard_D4ds_v5
+  adf_principal_id:
+    description: Application ID of the Data Factory managed identity (allowed to run the daily job)
+    default: ""
+
+targets:
+  # Your own sandbox copy in dev: resources are prefixed with your name and schedules are paused.
+  personal:
+    mode: development
+    default: true
+    variables:
+      catalog: claimsight_dev
+      storage_account: stclaimsightdev2026
+
+  dev:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: claimsight_dev
+      storage_account: stclaimsightdev2026
+    permissions:
+      - service_principal_name: ${var.adf_principal_id}
+        level: CAN_RUN
+
+  test:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: claimsight_test
+      storage_account: stclaimsighttest2026
+    permissions:
+      - service_principal_name: ${var.adf_principal_id}
+        level: CAN_RUN
+    resources:
+      jobs:
+        # Only exists in test: loads known fixture data, runs every layer twice
+        # (to prove reruns are idempotent) and checks exact expected results.
+        claimsight_integration_test:
+          name: claimsight_integration_test
+          max_concurrent_runs: 1
+          job_clusters:
+            - job_cluster_key: etl
+              new_cluster:
+                spark_version: 15.4.x-scala2.12
+                node_type_id: ${var.node_type}
+                num_workers: 0
+                data_security_mode: SINGLE_USER
+                spark_conf:
+                  spark.master: "local[*, 4]"
+                  spark.databricks.cluster.profile: singleNode
+                custom_tags:
+                  ResourceClass: SingleNode
+                  project: claimsight
+          tasks:
+            - task_key: seed
+              job_cluster_key: etl
+              python_wheel_task:
+                package_name: claimsight
+                entry_point: seed_test_data
+                parameters: &itest_args
+                  - --catalog=${var.catalog}
+                  - --landing=abfss://landing@${var.storage_account}.dfs.core.windows.net
+                  - --run-date=2026-01-15
+              libraries: &libs
+                - whl: ./dist/*.whl
+            - task_key: bronze
+              depends_on: [{ task_key: seed }]
+              job_cluster_key: etl
+              python_wheel_task: { package_name: claimsight, entry_point: bronze, parameters: *itest_args }
+              libraries: *libs
+            - task_key: silver
+              depends_on: [{ task_key: bronze }]
+              job_cluster_key: etl
+              python_wheel_task: { package_name: claimsight, entry_point: silver, parameters: *itest_args }
+              libraries: *libs
+            - task_key: gold
+              depends_on: [{ task_key: silver }]
+              job_cluster_key: etl
+              python_wheel_task: { package_name: claimsight, entry_point: gold, parameters: *itest_args }
+              libraries: *libs
+            - task_key: rerun_bronze
+              depends_on: [{ task_key: gold }]
+              job_cluster_key: etl
+              python_wheel_task: { package_name: claimsight, entry_point: bronze, parameters: *itest_args }
+              libraries: *libs
+            - task_key: rerun_silver
+              depends_on: [{ task_key: rerun_bronze }]
+              job_cluster_key: etl
+              python_wheel_task: { package_name: claimsight, entry_point: silver, parameters: *itest_args }
+              libraries: *libs
+            - task_key: rerun_gold
+              depends_on: [{ task_key: rerun_silver }]
+              job_cluster_key: etl
+              python_wheel_task: { package_name: claimsight, entry_point: gold, parameters: *itest_args }
+              libraries: *libs
+            - task_key: data_quality
+              depends_on: [{ task_key: rerun_gold }]
+              job_cluster_key: etl
+              python_wheel_task:
+                package_name: claimsight
+                entry_point: data_quality
+                parameters:
+                  - --catalog=${var.catalog}
+                  - --run-date=2026-01-15
+                  - --max-reject-ratio=0.5
+              libraries: *libs
+            - task_key: assert_results
+              depends_on: [{ task_key: data_quality }]
+              job_cluster_key: etl
+              python_wheel_task: { package_name: claimsight, entry_point: integration_check, parameters: *itest_args }
+              libraries: *libs
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: claimsight_prod
+      storage_account: stclaimsightprod2026
+    permissions:
+      - service_principal_name: ${var.adf_principal_id}
+        level: CAN_RUN

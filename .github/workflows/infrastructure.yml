@@ -1,0 +1,43 @@
+# Infrastructure pipeline. Runs when infra/ changes.
+#   pull request : what-if preview against dev (shows what would change, changes nothing)
+#   main         : deploy dev -> test -> prod (prod waits for approval)
+name: Infrastructure
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["infra/**"]
+  push:
+    branches: [main]
+    paths: ["infra/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  what-if:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/infra-env.yml
+    with:
+      environment: dev
+      what_if: true
+
+  dev:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/infra-env.yml
+    with:
+      environment: dev
+
+  test:
+    needs: dev
+    uses: ./.github/workflows/infra-env.yml
+    with:
+      environment: test
+
+  prod:
+    needs: test
+    uses: ./.github/workflows/infra-env.yml
+    with:
+      environment: prod

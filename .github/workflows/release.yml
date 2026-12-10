@@ -1,0 +1,46 @@
+# Continuous delivery: every merge to main is promoted dev -> test -> prod.
+#   dev  : deploy + smoke tests (automatic)
+#   test : deploy + integration tests on fixture data (automatic)
+#   prod : waits for a reviewer to approve (GitHub environment rule), then deploy + smoke tests
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "infra/**"
+      - "**.md"
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  dev:
+    needs: ci
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      test_suite: smoke
+
+  test:
+    needs: dev
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: test
+      test_suite: integration
+
+  prod:
+    needs: test
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: prod
+      test_suite: smoke

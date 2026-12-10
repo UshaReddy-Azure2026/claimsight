@@ -1,0 +1,90 @@
+# Deploys one environment (Data Factory + Databricks) and runs that environment's tests.
+name: Deploy environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      test_suite:
+        description: smoke | integration
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      ENV: ${{ inputs.environment }}
+      RG: rg-claimsight-${{ inputs.environment }}
+      ADF_NAME: adf-claimsight-${{ inputs.environment }}-2026
+      STORAGE: stclaimsight${{ inputs.environment }}2026
+      SQL_SERVER: sql-claimsight-${{ inputs.environment }}-2026.database.windows.net
+      SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_AUTH_TYPE: azure-cli
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to Azure (OIDC, no stored secrets)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # ------------------------------------------------------------ Data Factory
+      - uses: actions/download-artifact@v4
+        with:
+          name: adf-arm
+          path: adf-arm
+
+      - name: Deploy Data Factory
+        uses: Azure/data-factory-deploy-action@v1.2.0
+        with:
+          resourceGroupName: ${{ env.RG }}
+          dataFactoryName: ${{ env.ADF_NAME }}
+          armTemplateFile: adf-arm/ARMTemplateForFactory.json
+          armTemplateParametersFile: adf-arm/ARMTemplateParametersForFactory.json
+          additionalParameters: >-
+            factoryName=${{ env.ADF_NAME }}
+            ls_adls_properties_typeProperties_url=https://${{ env.STORAGE }}.dfs.core.windows.net/
+            ls_sql_source_properties_typeProperties_server=${{ env.SQL_SERVER }}
+            ls_sql_source_properties_typeProperties_database=sqldb-claimsight-source
+            pl_transform_databricks_properties_parameters_databricksWorkspaceUrl_defaultValue=${{ vars.DATABRICKS_HOST }}
+
+      # ------------------------------------------------------------ Databricks
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install build
+      - uses: databricks/setup-cli@main
+
+      - name: Deploy Databricks bundle
+        run: |
+          databricks bundle validate -t "$ENV" --var="adf_principal_id=${{ vars.ADF_PRINCIPAL_APP_ID }}"
+          databricks bundle deploy -t "$ENV" --var="adf_principal_id=${{ vars.ADF_PRINCIPAL_APP_ID }}"
+
+      # ------------------------------------------------------------ tests
+      - name: Smoke tests
+        if: inputs.test_suite == 'smoke'
+        run: |
+          databricks bundle run -t "$ENV" --var="adf_principal_id=${{ vars.ADF_PRINCIPAL_APP_ID }}" claimsight_smoke
+          bash scripts/ci/adf_smoke_test.sh
+
+      - name: Integration tests - Databricks (fixture data, rerun, exact results)
+        if: inputs.test_suite == 'integration'
+        run: databricks bundle run -t "$ENV" --var="adf_principal_id=${{ vars.ADF_PRINCIPAL_APP_ID }}" claimsight_integration_test
+
+      - name: Integration tests - Data Factory (real file through the ingestion pipeline)
+        if: inputs.test_suite == 'integration'
+        run: |
+          bash scripts/ci/adf_smoke_test.sh
+          bash scripts/ci/adf_ingest_test.sh

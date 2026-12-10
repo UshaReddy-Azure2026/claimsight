@@ -1,0 +1,24 @@
+{
+  "name": "tr_daily_0600_ist",
+  "properties": {
+    "description": "Runs the full pipeline every day at 06:00 IST (00:30 UTC).",
+    "annotations": [],
+    "runtimeState": "Started",
+    "pipelines": [
+      {
+        "pipelineReference": { "referenceName": "pl_master_daily", "type": "PipelineReference" },
+        "parameters": { "runDate": "@formatDateTime(trigger().scheduledTime, 'yyyy-MM-dd')" }
+      }
+    ],
+    "type": "ScheduleTrigger",
+    "typeProperties": {
+      "recurrence": {
+        "frequency": "Day",
+        "interval": 1,
+        "startTime": "2026-12-11T00:30:00Z",
+        "timeZone": "UTC",
+        "schedule": { "hours": [0], "minutes": [30] }
+      }
+    }
+  }
+}

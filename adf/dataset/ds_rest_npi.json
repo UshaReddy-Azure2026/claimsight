@@ -1,0 +1,11 @@
+{
+  "name": "ds_rest_npi",
+  "properties": {
+    "linkedServiceName": { "referenceName": "ls_npi_api", "type": "LinkedServiceReference" },
+    "parameters": { "relativeUrl": { "type": "string" } },
+    "annotations": [],
+    "type": "RestResource",
+    "typeProperties": { "relativeUrl": { "value": "@dataset().relativeUrl", "type": "Expression" } },
+    "schema": []
+  }
+}

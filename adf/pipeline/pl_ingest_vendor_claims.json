@@ -1,0 +1,247 @@
+{
+  "name": "pl_ingest_vendor_claims",
+  "properties": {
+    "description": "Picks up claim CSVs that insurers drop in vendor-drop/claims, copies them to landing/claims/<runDate>/, archives and removes the originals.",
+    "folder": {
+      "name": "ingestion"
+    },
+    "parameters": {
+      "runDate": {
+        "type": "string"
+      }
+    },
+    "annotations": [],
+    "activities": [
+      {
+        "name": "List vendor files",
+        "type": "GetMetadata",
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 60
+        },
+        "typeProperties": {
+          "dataset": {
+            "referenceName": "ds_adls_folder",
+            "type": "DatasetReference",
+            "parameters": {
+              "container": "vendor-drop",
+              "folder": "claims"
+            }
+          },
+          "fieldList": [
+            "exists",
+            "childItems"
+          ],
+          "storeSettings": {
+            "type": "AzureBlobFSReadSettings",
+            "recursive": false
+          },
+          "formatSettings": {
+            "type": "BinaryReadSettings"
+          }
+        }
+      },
+      {
+        "name": "Keep CSV files",
+        "type": "Filter",
+        "dependsOn": [
+          {
+            "activity": "List vendor files",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@coalesce(activity('List vendor files').output?.childItems, json('[]'))",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@and(equals(item().type, 'File'), endswith(toLower(item().name), '.csv'))",
+            "type": "Expression"
+          }
+        }
+      },
+      {
+        "name": "For each file",
+        "type": "ForEach",
+        "dependsOn": [
+          {
+            "activity": "Keep CSV files",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "items": {
+            "value": "@activity('Keep CSV files').output.Value",
+            "type": "Expression"
+          },
+          "isSequential": false,
+          "batchCount": 4,
+          "activities": [
+            {
+              "name": "Copy to landing",
+              "type": "Copy",
+              "policy": {
+                "timeout": "0.01:00:00",
+                "retry": 2,
+                "retryIntervalInSeconds": 60
+              },
+              "typeProperties": {
+                "source": {
+                  "type": "BinarySource",
+                  "storeSettings": {
+                    "type": "AzureBlobFSReadSettings",
+                    "recursive": false
+                  }
+                },
+                "sink": {
+                  "type": "BinarySink",
+                  "storeSettings": {
+                    "type": "AzureBlobFSWriteSettings"
+                  }
+                },
+                "enableStaging": false
+              },
+              "inputs": [
+                {
+                  "referenceName": "ds_adls_file",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "container": "vendor-drop",
+                    "folder": "claims",
+                    "fileName": {
+                      "value": "@item().name",
+                      "type": "Expression"
+                    }
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "ds_adls_file",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "container": "landing",
+                    "folder": {
+                      "value": "@concat('claims/', pipeline().parameters.runDate)",
+                      "type": "Expression"
+                    },
+                    "fileName": {
+                      "value": "@item().name",
+                      "type": "Expression"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Archive original",
+              "type": "Copy",
+              "dependsOn": [
+                {
+                  "activity": "Copy to landing",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.01:00:00",
+                "retry": 2,
+                "retryIntervalInSeconds": 60
+              },
+              "typeProperties": {
+                "source": {
+                  "type": "BinarySource",
+                  "storeSettings": {
+                    "type": "AzureBlobFSReadSettings",
+                    "recursive": false
+                  }
+                },
+                "sink": {
+                  "type": "BinarySink",
+                  "storeSettings": {
+                    "type": "AzureBlobFSWriteSettings"
+                  }
+                },
+                "enableStaging": false
+              },
+              "inputs": [
+                {
+                  "referenceName": "ds_adls_file",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "container": "vendor-drop",
+                    "folder": "claims",
+                    "fileName": {
+                      "value": "@item().name",
+                      "type": "Expression"
+                    }
+                  }
+                }
+              ],
+              "outputs": [
+                {
+                  "referenceName": "ds_adls_file",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "container": "vendor-drop",
+                    "folder": {
+                      "value": "@concat('archive/', pipeline().parameters.runDate)",
+                      "type": "Expression"
+                    },
+                    "fileName": {
+                      "value": "@item().name",
+                      "type": "Expression"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Remove original",
+              "type": "Delete",
+              "dependsOn": [
+                {
+                  "activity": "Archive original",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.00:10:00",
+                "retry": 2,
+                "retryIntervalInSeconds": 30
+              },
+              "typeProperties": {
+                "dataset": {
+                  "referenceName": "ds_adls_file",
+                  "type": "DatasetReference",
+                  "parameters": {
+                    "container": "vendor-drop",
+                    "folder": "claims",
+                    "fileName": {
+                      "value": "@item().name",
+                      "type": "Expression"
+                    }
+                  }
+                },
+                "enableLogging": false,
+                "storeSettings": {
+                  "type": "AzureBlobFSReadSettings",
+                  "recursive": false
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
