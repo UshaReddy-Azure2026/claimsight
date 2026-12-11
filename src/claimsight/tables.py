@@ -84,9 +84,12 @@ def apply_scd2(incoming: DataFrame, table: str, key: str, tracked: list[str], ru
     if not exists(spark, table):
         as_scd2_rows(with_row_hash(incoming, tracked), run_date).write.format("delta").saveAsTable(table)
         return
-    keys_to_close, rows_to_insert = scd2_changes(spark.table(table), incoming, key, tracked, run_date)
-    rows_to_insert = rows_to_insert.cache()
-    rows_to_insert.count()  # materialise before the MERGE changes the table we compared against
+    # Compare against a pinned Delta version: Spark is lazy, so rows_to_insert is computed only
+    # at the final append, after the MERGE has changed the table. Time travel keeps the comparison
+    # on the pre-MERGE snapshot (works on serverless, where .cache() is not allowed).
+    version = spark.sql(f"DESCRIBE HISTORY {table} LIMIT 1").first()["version"]
+    current = spark.read.option("versionAsOf", version).table(table)
+    keys_to_close, rows_to_insert = scd2_changes(current, incoming, key, tracked, run_date)
     keys_to_close.createOrReplaceTempView("_scd2_close")
     spark.sql(f"""
         MERGE INTO {table} t
@@ -95,7 +98,6 @@ def apply_scd2(incoming: DataFrame, table: str, key: str, tracked: list[str], ru
         WHEN MATCHED THEN UPDATE SET is_current = false, effective_to = DATE'{run_date}'
     """)
     rows_to_insert.write.format("delta").mode("append").saveAsTable(table)
-    rows_to_insert.unpersist()
 
 
 def replace_table(df: DataFrame, table: str) -> None:

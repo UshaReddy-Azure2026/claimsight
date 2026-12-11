@@ -6,7 +6,7 @@
     "version": "2.0",
     "annotations": [],
     "typeProperties": {
-      "server": "sql-claimsight-dev-2026.database.windows.net",
+      "server": "sqlcs-dev-2026.database.windows.net",
       "database": "sqldb-claimsight-source",
       "encrypt": "mandatory",
       "trustServerCertificate": false,

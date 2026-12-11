@@ -57,7 +57,7 @@
           "parameters": {
             "container": "landing",
             "folder": { "value": "@concat('members/', pipeline().parameters.runDate)", "type": "Expression" },
-            "fileName": "members.parquet"
+            "fileName": { "value": "@concat('members_', pipeline().RunId, '.parquet')", "type": "Expression" }
           }
         }]
       },

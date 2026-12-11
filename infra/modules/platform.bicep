@@ -1,6 +1,7 @@
 // Everything one environment needs, deployed into its own resource group.
 param env string
 param location string
+param sqlLocation string
 param suffix string
 param tags object
 param adminLogin string
@@ -17,7 +18,7 @@ var names = {
   databricks: 'dbw-claimsight-${env}'
   databricksManagedRg: 'rg-claimsight-${env}-dbw-managed'
   accessConnector: 'ac-claimsight-${env}'
-  sqlServer: 'sql-claimsight-${env}-${suffix}'
+  sqlServer: 'sqlcs-${env}-${suffix}'
   sqlDb: 'sqldb-claimsight-source'
   logs: 'law-claimsight-${env}'
   actionGroup: 'ag-claimsight-${env}'
@@ -113,7 +114,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
 // ---------------------------------------------------------------- source database
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
   name: names.sqlServer
-  location: location
+  location: sqlLocation
   tags: tags
   properties: {
     minimalTlsVersion: '1.2'
@@ -141,7 +142,7 @@ resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' 
 resource sqlDb 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
   parent: sqlServer
   name: names.sqlDb
-  location: location
+  location: sqlLocation
   tags: tags
   sku: { name: 'GP_S_Gen5', tier: 'GeneralPurpose', family: 'Gen5', capacity: 1 }
   properties: {

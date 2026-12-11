@@ -22,8 +22,14 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 
 function Invoke-Tool {
     param([string] $Exe, [string[]] $Arguments, [switch] $AllowFail)
-    $out = & $Exe @Arguments
-    if ($LASTEXITCODE -ne 0 -and -not $AllowFail) { throw "$Exe $($Arguments -join ' ') failed" }
+    # CLIs print notices on stderr; Windows PowerShell would turn those into errors, so judge by exit code.
+    $ErrorActionPreference = 'Continue'
+    $all = & $Exe @Arguments 2>&1
+    $out = $all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }
+    if ($LASTEXITCODE -ne 0 -and -not $AllowFail) {
+        $all | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { Write-Host "  $_" }
+        throw "$Exe $($Arguments -join ' ') failed"
+    }
     return $out
 }
 
@@ -34,7 +40,7 @@ if (-not (Test-Path $sqlcmd)) { throw "Install the Go sqlcmd first: winget insta
 $rg = "rg-claimsight-$Env"
 $adf = "adf-claimsight-$Env-$Suffix"
 $storage = "stclaimsight$Env$Suffix"
-$sqlServer = "sql-claimsight-$Env-$Suffix"
+$sqlServer = "sqlcs-$Env-$Suffix"
 $catalog = "claimsight_$Env"
 
 Write-Host "== Reading environment $Env" -ForegroundColor Cyan
@@ -68,10 +74,16 @@ finally {
 
 # ------------------------------------------------------------------ 2-3. Databricks
 Write-Host "== Databricks Unity Catalog" -ForegroundColor Cyan
-$env:DATABRICKS_HOST = $dbwUrl
-$env:DATABRICKS_AUTH_TYPE = 'azure-cli'
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "claimsight-$Env"
 New-Item -ItemType Directory -Force $tmp | Out-Null
+# Use a private CLI config that only knows this workspace. Setting DATABRICKS_HOST is not enough:
+# a "default_profile" in ~/.databrickscfg would win and send commands to a different workspace.
+$dbCfg = Join-Path $tmp 'databrickscfg'
+"[claimsight]`nhost = $dbwUrl`nauth_type = azure-cli`n" | Set-Content $dbCfg -Encoding ascii
+$env:DATABRICKS_CONFIG_FILE = $dbCfg
+$env:DATABRICKS_CONFIG_PROFILE = 'claimsight'
+$me = Invoke-Tool databricks @('current-user', 'me', '-o', 'json') | Out-String | ConvertFrom-Json
+Write-Host "  connected to $dbwUrl as $($me.userName)"
 
 $credName = "cred_claimsight_$Env"
 $credFile = Join-Path $tmp 'cred.json'
@@ -96,7 +108,15 @@ Invoke-Tool databricks @('service-principals', 'create', '--application-id', $ci
     '--display-name', 'sp-claimsight-github') -AllowFail | Out-Null
 Invoke-Tool databricks @('service-principals', 'create', '--application-id', $adfAppId,
     '--display-name', $adf) -AllowFail | Out-Null
-Write-Host "  workspace service principals: CI and $adf"
+# Without the workspace-access entitlement the principals get 403 on the Jobs API.
+$entFile = Join-Path $tmp 'entitlement.json'
+'{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"add","path":"entitlements","value":[{"value":"workspace-access"}]}]}' |
+    Set-Content $entFile -Encoding ascii
+$sps = Invoke-Tool databricks @('service-principals', 'list', '-o', 'json') | Out-String | ConvertFrom-Json
+foreach ($sp in $sps | Where-Object { $_.applicationId -in @($ciAppId, $adfAppId) }) {
+    Invoke-Tool databricks @('service-principals', 'patch', $sp.id, '--json', "@$entFile") | Out-Null
+}
+Write-Host "  workspace service principals: CI and $adf (workspace-access)"
 
 $grantFile = Join-Path $tmp 'grant.json'
 @{ changes = @(@{ principal = $ciAppId; add = @('ALL_PRIVILEGES') }) } | ConvertTo-Json -Depth 5 |
@@ -107,6 +127,7 @@ $filesGrant = Join-Path $tmp 'files.json'
     Set-Content $filesGrant -Encoding ascii
 Invoke-Tool databricks @('grants', 'update', 'external-location', "loc_claimsight_${Env}_landing", '--json', "@$filesGrant") | Out-Null
 Write-Host "  grants for the CI principal"
+Remove-Item Env:DATABRICKS_CONFIG_FILE, Env:DATABRICKS_CONFIG_PROFILE
 Remove-Item -Recurse -Force $tmp
 
 # ------------------------------------------------------------------ 4. storage folder

@@ -22,8 +22,14 @@ $ErrorActionPreference = 'Stop'
 
 function Invoke-Tool {
     param([string] $Exe, [string[]] $Arguments)
-    $out = & $Exe @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$Exe $($Arguments -join ' ') failed" }
+    # CLIs print notices on stderr; Windows PowerShell would turn those into errors, so judge by exit code.
+    $ErrorActionPreference = 'Continue'
+    $all = & $Exe @Arguments 2>&1
+    $out = $all | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }
+    if ($LASTEXITCODE -ne 0) {
+        $all | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { Write-Host "  $_" }
+        throw "$Exe $($Arguments -join ' ') failed"
+    }
     return $out
 }
 

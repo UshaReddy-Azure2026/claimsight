@@ -9,22 +9,9 @@ resources:
           default: ""
       email_notifications:
         on_failure: []
-      job_clusters:
-        - job_cluster_key: etl
-          new_cluster:
-            spark_version: 15.4.x-scala2.12
-            node_type_id: ${var.node_type}
-            num_workers: 0
-            data_security_mode: SINGLE_USER
-            spark_conf:
-              spark.master: "local[*, 4]"
-              spark.databricks.cluster.profile: singleNode
-            custom_tags:
-              ResourceClass: SingleNode
-              project: claimsight
       tasks:
         - task_key: bronze
-          job_cluster_key: etl
+          environment_key: default
           python_wheel_task:
             package_name: claimsight
             entry_point: bronze
@@ -32,33 +19,27 @@ resources:
               - --catalog=${var.catalog}
               - --landing=abfss://landing@${var.storage_account}.dfs.core.windows.net
               - --run-date={{job.parameters.run_date}}
-          libraries:
-            - whl: ../dist/*.whl
         - task_key: silver
           depends_on: [{ task_key: bronze }]
-          job_cluster_key: etl
+          environment_key: default
           python_wheel_task:
             package_name: claimsight
             entry_point: silver
             parameters:
               - --catalog=${var.catalog}
               - "--run-date={{job.parameters.run_date}}"
-          libraries:
-            - whl: ../dist/*.whl
         - task_key: gold
           depends_on: [{ task_key: silver }]
-          job_cluster_key: etl
+          environment_key: default
           python_wheel_task:
             package_name: claimsight
             entry_point: gold
             parameters:
               - --catalog=${var.catalog}
               - "--run-date={{job.parameters.run_date}}"
-          libraries:
-            - whl: ../dist/*.whl
         - task_key: data_quality
           depends_on: [{ task_key: gold }]
-          job_cluster_key: etl
+          environment_key: default
           python_wheel_task:
             package_name: claimsight
             entry_point: data_quality
@@ -66,5 +47,10 @@ resources:
               - --catalog=${var.catalog}
               - "--run-date={{job.parameters.run_date}}"
               - --max-reject-ratio=${var.max_reject_ratio}
-          libraries:
-            - whl: ../dist/*.whl
+      # Serverless compute: starts in seconds and avoids VM capacity shortages in the region.
+      environments:
+        - environment_key: default
+          spec:
+            client: "1"
+            dependencies:
+              - ../dist/*.whl

@@ -64,22 +64,9 @@ targets:
         claimsight_integration_test:
           name: claimsight_integration_test
           max_concurrent_runs: 1
-          job_clusters:
-            - job_cluster_key: etl
-              new_cluster:
-                spark_version: 15.4.x-scala2.12
-                node_type_id: ${var.node_type}
-                num_workers: 0
-                data_security_mode: SINGLE_USER
-                spark_conf:
-                  spark.master: "local[*, 4]"
-                  spark.databricks.cluster.profile: singleNode
-                custom_tags:
-                  ResourceClass: SingleNode
-                  project: claimsight
           tasks:
             - task_key: seed
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task:
                 package_name: claimsight
                 entry_point: seed_test_data
@@ -87,41 +74,33 @@ targets:
                   - --catalog=${var.catalog}
                   - --landing=abfss://landing@${var.storage_account}.dfs.core.windows.net
                   - --run-date=2026-01-15
-              libraries: &libs
-                - whl: ./dist/*.whl
             - task_key: bronze
               depends_on: [{ task_key: seed }]
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task: { package_name: claimsight, entry_point: bronze, parameters: *itest_args }
-              libraries: *libs
             - task_key: silver
               depends_on: [{ task_key: bronze }]
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task: { package_name: claimsight, entry_point: silver, parameters: *itest_args }
-              libraries: *libs
             - task_key: gold
               depends_on: [{ task_key: silver }]
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task: { package_name: claimsight, entry_point: gold, parameters: *itest_args }
-              libraries: *libs
             - task_key: rerun_bronze
               depends_on: [{ task_key: gold }]
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task: { package_name: claimsight, entry_point: bronze, parameters: *itest_args }
-              libraries: *libs
             - task_key: rerun_silver
               depends_on: [{ task_key: rerun_bronze }]
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task: { package_name: claimsight, entry_point: silver, parameters: *itest_args }
-              libraries: *libs
             - task_key: rerun_gold
               depends_on: [{ task_key: rerun_silver }]
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task: { package_name: claimsight, entry_point: gold, parameters: *itest_args }
-              libraries: *libs
             - task_key: data_quality
               depends_on: [{ task_key: rerun_gold }]
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task:
                 package_name: claimsight
                 entry_point: data_quality
@@ -129,12 +108,16 @@ targets:
                   - --catalog=${var.catalog}
                   - --run-date=2026-01-15
                   - --max-reject-ratio=0.5
-              libraries: *libs
             - task_key: assert_results
               depends_on: [{ task_key: data_quality }]
-              job_cluster_key: etl
+              environment_key: default
               python_wheel_task: { package_name: claimsight, entry_point: integration_check, parameters: *itest_args }
-              libraries: *libs
+          environments:
+            - environment_key: default
+              spec:
+                client: "1"
+                dependencies:
+                  - ./dist/*.whl
 
   prod:
     mode: production

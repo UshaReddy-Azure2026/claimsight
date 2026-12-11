@@ -26,7 +26,7 @@ jobs:
       RG: rg-claimsight-${{ inputs.environment }}
       ADF_NAME: adf-claimsight-${{ inputs.environment }}-2026
       STORAGE: stclaimsight${{ inputs.environment }}2026
-      SQL_SERVER: sql-claimsight-${{ inputs.environment }}-2026.database.windows.net
+      SQL_SERVER: sqlcs-${{ inputs.environment }}-2026.database.windows.net
       SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
       DATABRICKS_AUTH_TYPE: azure-cli

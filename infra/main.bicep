@@ -8,6 +8,9 @@ param env string
 
 param location string = 'eastus'
 
+@description('Region for Azure SQL. Separate because some regions stop accepting new SQL servers on free/trial subscriptions.')
+param sqlLocation string = 'centralus'
+
 @description('Short suffix that keeps globally-unique names unique (storage, ADF, Key Vault, SQL).')
 @maxLength(6)
 param suffix string = '2026'
@@ -45,6 +48,7 @@ module platform 'modules/platform.bicep' = {
   params: {
     env: env
     location: location
+    sqlLocation: sqlLocation
     suffix: suffix
     tags: tags
     adminLogin: adminLogin

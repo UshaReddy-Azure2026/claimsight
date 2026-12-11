@@ -138,14 +138,14 @@ def run_gold(argv: list[str] | None = None) -> None:
         spark, T.fq(c, "silver", "providers"),
         "provider_npi string, provider_name string, provider_type string, primary_specialty string, state string",
     )
-    fact = X.build_fact_claims(claims, members, providers).cache()
-    T.replace_table(fact, T.fq(c, "gold", "fact_claims"))
+    T.replace_table(X.build_fact_claims(claims, members, providers), T.fq(c, "gold", "fact_claims"))
+    # Build the aggregates from the saved table (serverless does not allow .cache()).
+    fact = spark.table(T.fq(c, "gold", "fact_claims"))
     T.replace_table(X.provider_monthly(fact), T.fq(c, "gold", "provider_monthly"))
     T.replace_table(X.member_cost_summary(fact), T.fq(c, "gold", "member_cost_summary"))
     T.replace_table(members.filter("is_current"), T.fq(c, "gold", "dim_member"))
     T.replace_table(providers.drop("ingested_at"), T.fq(c, "gold", "dim_provider"))
     _log(f"gold rebuilt from {fact.count()} claims")
-    fact.unpersist()
 
 
 # --------------------------------------------------------------------------- data quality gate
