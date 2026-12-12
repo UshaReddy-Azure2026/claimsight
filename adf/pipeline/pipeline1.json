@@ -48,13 +48,23 @@
 				"inputs": [
 					{
 						"referenceName": "filecopysource",
-						"type": "DatasetReference"
+						"type": "DatasetReference",
+						"parameters": {
+							"filename": "members_20261209.csv",
+							"container": "vendor-landing",
+							"foldername": "inbound"
+						}
 					}
 				],
 				"outputs": [
 					{
 						"referenceName": "Parquet1",
-						"type": "DatasetReference"
+						"type": "DatasetReference",
+						"parameters": {
+							"filename": "members_20261209.csv",
+							"container": "landing",
+							"folder": "members"
+						}
 					}
 				]
 			}
