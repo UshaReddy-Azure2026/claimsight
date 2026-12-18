@@ -39,6 +39,7 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          enable-AzPSSession: true # the Data Factory action stops/starts triggers with Azure PowerShell
 
       # ------------------------------------------------------------ Data Factory
       - uses: actions/download-artifact@v4

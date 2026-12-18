@@ -59,11 +59,17 @@ Write-Host "Service principal object id: $spObjectId"
 
 Write-Host "== Federated credentials (OIDC trust)" -ForegroundColor Cyan
 $existing = Invoke-Tool az @('ad', 'app', 'federated-credential', 'list', '--id', $appId, '--query', '[].name', '-o', 'tsv')
-$subjects = @{
-    'gh-env-dev'  = "repo:${GitHubRepo}:environment:dev"
-    'gh-env-test' = "repo:${GitHubRepo}:environment:test"
-    'gh-env-prod' = "repo:${GitHubRepo}:environment:prod"
-    'gh-pr'       = "repo:${GitHubRepo}:pull_request"
+# GitHub may send the subject with the plain names (owner/repo) or with permanent IDs
+# (owner@<ownerId>/repo@<repoId>), so trust both forms.
+$repoInfo = Invoke-Tool gh @('api', "repos/$GitHubRepo") | Out-String | ConvertFrom-Json
+$idRepo = "$($repoInfo.owner.login)@$($repoInfo.owner.id)/$($repoInfo.name)@$($repoInfo.id)"
+$subjects = @{}
+foreach ($form in @(@{ suffix = ''; repo = $GitHubRepo }, @{ suffix = '-id'; repo = $idRepo })) {
+    $r = $form.repo
+    $subjects["gh-env-dev$($form.suffix)"]  = "repo:${r}:environment:dev"
+    $subjects["gh-env-test$($form.suffix)"] = "repo:${r}:environment:test"
+    $subjects["gh-env-prod$($form.suffix)"] = "repo:${r}:environment:prod"
+    $subjects["gh-pr$($form.suffix)"]       = "repo:${r}:pull_request"
 }
 foreach ($name in $subjects.Keys) {
     if ($existing -contains $name) { Write-Host "  $name exists"; continue }
