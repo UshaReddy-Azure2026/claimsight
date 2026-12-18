@@ -126,6 +126,15 @@ $filesGrant = Join-Path $tmp 'files.json'
 @{ changes = @(@{ principal = $ciAppId; add = @('READ_FILES', 'WRITE_FILES') }) } | ConvertTo-Json -Depth 5 |
     Set-Content $filesGrant -Encoding ascii
 Invoke-Tool databricks @('grants', 'update', 'external-location', "loc_claimsight_${Env}_landing", '--json', "@$filesGrant") | Out-Null
+if ($Env -eq 'test') {
+    # The integration test drops and recreates these schemas, so in test only CI must be able to manage them.
+    $manageFile = Join-Path $tmp 'manage.json'
+    @{ changes = @(@{ principal = $ciAppId; add = @('MANAGE') }) } | ConvertTo-Json -Depth 5 |
+        Set-Content $manageFile -Encoding ascii
+    foreach ($schema in @('bronze', 'silver', 'gold', 'ops')) {
+        Invoke-Tool databricks @('grants', 'update', 'schema', "$catalog.$schema", '--json', "@$manageFile") | Out-Null
+    }
+}
 Write-Host "  grants for the CI principal"
 Remove-Item Env:DATABRICKS_CONFIG_FILE, Env:DATABRICKS_CONFIG_PROFILE
 Remove-Item -Recurse -Force $tmp
